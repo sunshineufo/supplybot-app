@@ -1,91 +1,50 @@
-<!-- 👋 Supplybot welcome on the "Charging" start-up screen
-     Paste this whole block into the envirospark.supplybot.us page (and any other supplybot.us page that shows Supplybot),
-     just before </body>. It greets the person by first name with an uplifting line that changes every few seconds
-     while the app loads.
-     - The Supplybot app tells this page the first name as soon as Google starts the app (first visit).
-     - The name is remembered on this device, so from the second visit the welcome shows instantly.
-     - It sits right under the "Supplybot" title and disappears with the start-up screen.
-     - Messages are only accepted from Google's Apps Script addresses, and the name is shown as plain text. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Supplybot</title>
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Supplybot">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
 <style>
-  #sbWelcome { margin: 10px auto 18px; max-width: 520px; padding: 0 16px; text-align: center; font-family: inherit; color: #e8eef7; }
-  #sbWelcome .sbw-hi { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
-  #sbWelcome .sbw-hi em { font-style: normal; color: #a3e07a; text-shadow: 0 0 12px rgba(163, 224, 122, .45); }
-  #sbWelcome .sbw-line { display: block; min-height: 1.5em; margin-top: 6px; font-size: 16px; color: #c9d4e3; transition: opacity .45s ease; }
-  #sbWelcome .sbw-line.out { opacity: 0; }
-  #sbWelcome.sbw-float { position: fixed; left: 0; right: 0; bottom: 14%; z-index: 2147483000; pointer-events: none; }
-  @media (prefers-reduced-motion: reduce) { #sbWelcome .sbw-line { transition: none; } }
+  html, body { margin: 0; height: 100%; background: #111; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  #help { position: fixed; inset: auto 0 0 0; padding: 16px; display: none; text-align: center;
+          font: 15px/1.4 -apple-system, Segoe UI, Roboto, sans-serif; color: #fff; background: rgba(17,17,17,.92); }
+  #help a { color: #7dd3fc; font-weight: 600; }
 </style>
+</head>
+<body>
+<!--
+  ▶ PUT YOUR WEB APP ADDRESS BELOW (the one line to change).
+  In Apps Script: Deploy → Manage deployments → copy the "Web app" URL. It ends in /exec.
+  Keep using that same deployment (Deploy → Manage deployments → ✏️ → New version) so this address never changes.
+-->
+<script>var APP_URL = 'https://script.google.com/macros/s/AKfycbxG5gWLASaEHe1FYuP1TE-562pp9NfJQk-cMxK-V2nDKdfBheDUirfo7byhAw6GFOOF/exec/exec';</script>
+
+<iframe id="app" title="Supplybot"
+        allow="camera; microphone; geolocation; clipboard-read; clipboard-write; fullscreen; web-share"
+        allowfullscreen></iframe>
+<div id="help">Supplybot is taking a while to open. If you’re asked to sign in or nothing appears,
+  <a id="direct" target="_top">open Supplybot directly</a>.</div>
 <script>
-(function () {
-  var KEY = 'supplybotFirstName';
-  var LINES = [
-    'Good things are worth the wait, {n}. So are you. ✨',
-    'Take a breath, {n}. You’re doing great today.',
-    '{n}, the team is better because you’re on it. ⚡',
-    'Every shelf you count keeps a project moving, {n}.',
-    'Small steps still move you forward, {n}. 🌱',
-    '{n}, today is a fresh start, and you’re made for it. ☀️',
-    'Proud of the work you do, {n}. Keep going. 🌟',
-    '{n}, you bring good energy wherever you go.',
-    'Charging up, just like you, {n}. 🔋',
-    'Whatever today brings, {n}, you’ve got this. 💪'
-  ];
-  var fromGoogle = /^https:\/\/([a-z0-9-]+\.)*(script\.google\.com|googleusercontent\.com)$/i;
-  var box = null, timer = null, order = [], at = 0;
-  var returning = null;   // decided once per visit: had this device seen a name before the page opened?
-
-  function load() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
-  function save(n) { try { localStorage.setItem(KEY, n); } catch (e) {} }
-  function clean(n) { n = String(n || '').replace(/[^\p{L}\p{M}' -]/gu, '').trim().slice(0, 30); return n; }
-
-  // the "Supplybot" title on the start-up screen (the smallest element whose text is exactly that)
-  function findTitle() {
-    var all = document.body ? document.body.getElementsByTagName('*') : [], best = null;
-    for (var i = 0; i < all.length; i++) {
-      var el = all[i];
-      if (el.id === 'sbWelcome' || /^(SCRIPT|STYLE|IFRAME|TITLE)$/.test(el.tagName)) continue;
-      if ((el.textContent || '').replace(/\s+/g, '') === 'Supplybot' && el.offsetParent !== null) best = el;   // later = deeper
-    }
-    // climb to the heading block itself if "Supply" and "bot" are separate spans
-    while (best && best.parentElement && (best.parentElement.textContent || '').replace(/\s+/g, '') === 'Supplybot') best = best.parentElement;
-    return best;
-  }
-  function shuffle() { order = LINES.slice(); for (var i = order.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; } at = 0; }
-
-  function show(name, returning) {
-    if (!name || !document.body) return;
-    if (!box) {
-      box = document.createElement('div'); box.id = 'sbWelcome'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite');
-      box.innerHTML = '<span class="sbw-hi"></span><span class="sbw-line"></span>';
-      var title = findTitle();
-      if (title && title.parentNode) title.parentNode.insertBefore(box, title.nextSibling);
-      else { box.className = 'sbw-float'; document.body.appendChild(box); }
-    }
-    var hi = box.querySelector('.sbw-hi'), line = box.querySelector('.sbw-line');
-    hi.textContent = ''; hi.appendChild(document.createTextNode(returning ? 'Welcome back, ' : 'Welcome, '));
-    var em = document.createElement('em'); em.textContent = name; hi.appendChild(em); hi.appendChild(document.createTextNode(' 👋'));
-    if (!order.length) shuffle();
-    var next = function () { line.textContent = order[at % order.length].replace('{n}', name); at++; };
-    next();
-    clearInterval(timer);
-    timer = setInterval(function () {
-      if (!box.isConnected || box.offsetParent === null && box.className !== 'sbw-float') { clearInterval(timer); return; }   // the start-up screen is gone
-      line.classList.add('out'); setTimeout(function () { next(); line.classList.remove('out'); }, 450);
-    }, 3800);
-  }
-
+  document.getElementById('app').src = APP_URL;
+  document.getElementById('direct').href = APP_URL;
+  // The app says "ready" once it has loaded inside this page. If it doesn't (for example the phone's browser
+  // won't keep you signed in to Google inside another site), offer a direct link instead of a blank screen.
+  var ready = false;
   window.addEventListener('message', function (e) {
-    var d = e.data;
-    if (!d || d.supplybot !== 'hello' || !fromGoogle.test(e.origin)) return;
-    var n = clean(d.name); if (!n) return;
-    if (returning === null) returning = !!load();
-    save(n);
-    show(n, returning);
+    if (e.data && e.data.supplybot === 'ready' && /^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)$/i.test(e.origin)) {
+      ready = true; document.getElementById('help').style.display = 'none';
+    }
   });
-  // ready (the app said so): stop the line changing; the page's own code hides the start-up screen as before
-  window.addEventListener('message', function (e) { if (e.data && e.data.supplybot === 'ready' && fromGoogle.test(e.origin)) setTimeout(function () { clearInterval(timer); }, 1500); });
-
-  var start = function () { var n = clean(load()); if (returning === null) returning = !!n; if (n) show(n, true); };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-})();
+  setTimeout(function () { if (!ready) document.getElementById('help').style.display = 'block'; }, 10000);
 </script>
+</body>
+</html>
