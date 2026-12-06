@@ -172,5 +172,97 @@
     setInterval(function () { if (!ready && !alive) direct(); }, 15000); }, 40000);   /* ✏️ how long to wait before opening it directly (ms) */
   }
 </script>
+  <!-- 👋 Supplybot welcome on the "Charging" start-up screen
+     Paste this whole block into the envirospark.supplybot.us page (and any other supplybot.us page that shows Supplybot),
+     just before </body>. It greets the person by first name with an uplifting line that changes every few seconds
+     while the app loads.
+     - The Supplybot app tells this page the first name as soon as Google starts the app (first visit).
+     - The name is remembered on this device, so from the second visit the welcome shows instantly.
+     - It sits right under the "Supplybot" title and disappears with the start-up screen.
+     - Messages are only accepted from Google's Apps Script addresses, and the name is shown as plain text. -->
+<style>
+  #sbWelcome { margin: 10px auto 18px; max-width: 520px; padding: 0 16px; text-align: center; font-family: inherit; color: #e8eef7; }
+  #sbWelcome .sbw-hi { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+  #sbWelcome .sbw-hi em { font-style: normal; color: #a3e07a; text-shadow: 0 0 12px rgba(163, 224, 122, .45); }
+  #sbWelcome .sbw-line { display: block; min-height: 1.5em; margin-top: 6px; font-size: 16px; color: #c9d4e3; transition: opacity .45s ease; }
+  #sbWelcome .sbw-line.out { opacity: 0; }
+  #sbWelcome.sbw-float { position: fixed; left: 0; right: 0; bottom: 14%; z-index: 2147483000; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { #sbWelcome .sbw-line { transition: none; } }
+</style>
+<script>
+(function () {
+  var KEY = 'supplybotFirstName';
+  var LINES = [
+    'Good things are worth the wait, {n}. So are you. ✨',
+    'Take a breath, {n}. You’re doing great today.',
+    '{n}, the team is better because you’re on it. ⚡',
+    'Every shelf you count keeps a project moving, {n}.',
+    'Small steps still move you forward, {n}. 🌱',
+    '{n}, today is a fresh start, and you’re made for it. ☀️',
+    'Proud of the work you do, {n}. Keep going. 🌟',
+    '{n}, you bring good energy wherever you go.',
+    'Charging up, just like you, {n}. 🔋',
+    'Whatever today brings, {n}, you’ve got this. 💪'
+  ];
+  var fromGoogle = /^https:\/\/([a-z0-9-]+\.)*(script\.google\.com|googleusercontent\.com)$/i;
+  var box = null, timer = null, order = [], at = 0;
+  var returning = null;   // decided once per visit: had this device seen a name before the page opened?
+
+  function load() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function save(n) { try { localStorage.setItem(KEY, n); } catch (e) {} }
+  function clean(n) { n = String(n || '').replace(/[^\p{L}\p{M}' -]/gu, '').trim().slice(0, 30); return n; }
+
+  // the "Supplybot" title on the start-up screen (the smallest element whose text is exactly that)
+  function findTitle() {
+    var all = document.body ? document.body.getElementsByTagName('*') : [], best = null;
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.id === 'sbWelcome' || /^(SCRIPT|STYLE|IFRAME|TITLE)$/.test(el.tagName)) continue;
+      if ((el.textContent || '').replace(/\s+/g, '') === 'Supplybot' && el.offsetParent !== null) best = el;   // later = deeper
+    }
+    // climb to the heading block itself if "Supply" and "bot" are separate spans
+    while (best && best.parentElement && (best.parentElement.textContent || '').replace(/\s+/g, '') === 'Supplybot') best = best.parentElement;
+    return best;
+  }
+  function shuffle() { order = LINES.slice(); for (var i = order.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; } at = 0; }
+
+  function show(name, returning) {
+    if (!name || !document.body) return;
+    if (!box) {
+      box = document.createElement('div'); box.id = 'sbWelcome'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite');
+      box.innerHTML = '<span class="sbw-hi"></span><span class="sbw-line"></span>';
+      var title = findTitle();
+      if (title && title.parentNode) title.parentNode.insertBefore(box, title.nextSibling);
+      else { box.className = 'sbw-float'; document.body.appendChild(box); }
+    }
+    var hi = box.querySelector('.sbw-hi'), line = box.querySelector('.sbw-line');
+    hi.textContent = ''; hi.appendChild(document.createTextNode(returning ? 'Welcome back, ' : 'Welcome, '));
+    var em = document.createElement('em'); em.textContent = name; hi.appendChild(em); hi.appendChild(document.createTextNode(' 👋'));
+    if (!order.length) shuffle();
+    var next = function () { line.textContent = order[at % order.length].replace('{n}', name); at++; };
+    next();
+    clearInterval(timer);
+    timer = setInterval(function () {
+      if (!box.isConnected || box.offsetParent === null && box.className !== 'sbw-float') { clearInterval(timer); return; }   // the start-up screen is gone
+      line.classList.add('out'); setTimeout(function () { next(); line.classList.remove('out'); }, 450);
+    }, 3800);
+  }
+
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.supplybot !== 'hello' || !fromGoogle.test(e.origin)) return;
+    var n = clean(d.name); if (!n) return;
+    if (returning === null) returning = !!load();
+    save(n);
+    show(n, returning);
+  });
+  // ready (the app said so): stop the line changing; the page's own code hides the start-up screen as before
+  window.addEventListener('message', function (e) { if (e.data && e.data.supplybot === 'ready' && fromGoogle.test(e.origin)) setTimeout(function () { clearInterval(timer); }, 1500); });
+
+  var start = function () { var n = clean(load()); if (returning === null) returning = !!n; if (n) show(n, true); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+
 </body>
 </html>
